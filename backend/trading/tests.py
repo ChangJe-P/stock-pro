@@ -17,7 +17,7 @@ from django.contrib.auth.models import User
 from django.db import OperationalError
 from django.test import Client, TestCase, override_settings
 
-from trading import accounts, market_data, orders, portfolio
+from trading import accounts, market_data, orders, ownership, portfolio
 from trading.config import VirtualPolicyError, load_virtual_policy, market_data_configured
 from trading.models import (
     CashLedgerEntry,
@@ -782,7 +782,10 @@ class UiRefreshRenderTests(AuthedTestCase):
         self.assertContains(res, "가상 학습 투자 장부")
         self.assertContains(res, 'href="/setup"')
         self.assertContains(res, 'href="/"')
-        self.assertContains(res, "대시보드 확인")  # 3단계 흐름의 마지막 단계 안내
+        # 3단계 흐름의 마지막 단계는 가상 매수·체결로 바뀌었고 실제 화면으로 연결된다.
+        self.assertContains(res, "가상 매수·체결")
+        self.assertContains(res, 'href="/trade"')
+        self.assertContains(res, 'href="/orders"')
 
     def test_dashboard_still_read_only_on_render(self):
         # UI 변경이 읽기 전용 보장을 깨지 않는다.
@@ -826,3 +829,237 @@ class SignRenderTests(AuthedTestCase):
         res = self.client.get("/")
         self.assertContains(res, "변동 없음")
         self.assertNotContains(res, "+0.00%")  # 중립엔 + 없음
+
+
+# --- T-011 사용자별 가상투자 화면 흐름 ---------------------------------------
+
+@override_settings(**POLICY)
+class NavigationShellTests(TestCase):
+    def setUp(self):
+        self.user = _make_user("nav@example.com")
+        self.client.force_login(self.user)
+
+    def test_five_nav_destinations_resolve(self):
+        for path in ("/", "/trade", "/orders", "/setup", "/account"):
+            res = self.client.get(path)
+            self.assertEqual(res.status_code, 200, path)
+            for href in ('href="/"', 'href="/trade"', 'href="/orders"', 'href="/setup"', 'href="/account"'):
+                self.assertContains(res, href)
+
+    def test_current_page_marked_aria_current(self):
+        for path, href in {"/": "/", "/trade": "/trade", "/orders": "/orders",
+                           "/setup": "/setup", "/account": "/account"}.items():
+            res = self.client.get(path)
+            self.assertContains(res, f'href="{href}" aria-current="page"')
+
+    def test_logged_out_redirects_to_login(self):
+        c = Client()
+        for path in ("/trade", "/orders", "/account"):
+            res = c.get(path)
+            self.assertEqual(res.status_code, 302, path)
+            self.assertTrue(res["Location"].startswith("/login/"))
+
+
+@override_settings(**POLICY)
+class TradeFormFlowTests(TestCase):
+    def setUp(self):
+        self.user = _make_user("trader@example.com")
+        self.client.force_login(self.user)
+
+    def test_get_without_account_shows_guidance_no_form(self):
+        res = self.client.get("/trade")
+        self.assertEqual(res.status_code, 200)
+        self.assertNotContains(res, 'name="ticker"')  # 주문 form 없음
+        self.assertContains(res, "/setup")
+        self.assertEqual(VirtualAccount.objects.count(), 0)
+
+    def test_get_with_account_is_read_only(self):
+        accounts.initialize_account(self.user)
+        ledger_before = CashLedgerEntry.objects.count()
+        res = self.client.get("/trade")
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'name="ticker"')
+        self.assertEqual(VirtualBuyOrder.objects.count(), 0)
+        self.assertEqual(CashLedgerEntry.objects.count(), ledger_before)
+
+    def test_valid_post_creates_pending_and_303(self):
+        accounts.initialize_account(self.user)
+        _seed_price("005930", date(2024, 1, 2), 1000)
+        with patch("trading.market_data.fetch_ohlcv", side_effect=AssertionError("외부 수집 호출")):
+            res = self.client.post("/trade", data={
+                "ticker": "005930", "quantity": "3", "decision_trade_date": "2024-01-02",
+            })
+        self.assertEqual(res.status_code, 303)
+        self.assertTrue(res["Location"].startswith("/orders?created="))
+        orders_qs = VirtualBuyOrder.objects.filter(account__owner=self.user)
+        self.assertEqual(orders_qs.count(), 1)
+        order = orders_qs.get()
+        self.assertEqual(order.status, "pending")
+        self.assertEqual(order.ticker, "005930")
+        self.assertEqual(order.quantity, 3)
+        # 주문 생성은 현금을 차감하지 않는다(개시 원장 1건만).
+        self.assertEqual(CashLedgerEntry.objects.filter(account=order.account).count(), 1)
+
+    def test_invalid_input_shows_error_and_preserves_values(self):
+        accounts.initialize_account(self.user)
+        res = self.client.post("/trade", data={
+            "ticker": "12", "quantity": "0", "decision_trade_date": "not-a-date",
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(VirtualBuyOrder.objects.count(), 0)
+        self.assertContains(res, "종목 코드는 숫자 6자리여야 합니다.")
+        self.assertContains(res, 'value="12"')  # 입력값 유지
+
+    def test_missing_decision_day_price_safe_error_no_order(self):
+        accounts.initialize_account(self.user)
+        with patch("trading.market_data.fetch_ohlcv", side_effect=AssertionError("외부 수집 호출")):
+            res = self.client.post("/trade", data={
+                "ticker": "005930", "quantity": "1", "decision_trade_date": "2024-01-02",
+            })
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(VirtualBuyOrder.objects.count(), 0)
+        self.assertContains(res, "결정 거래일의 저장된 비조정 일봉이 없습니다")
+
+
+@override_settings(**POLICY)
+class OrderHistoryExecutionTests(TestCase):
+    def setUp(self):
+        self.a = _make_user("a@example.com")
+        self.b = _make_user("b@example.com")
+        accounts.initialize_account(self.a)
+        accounts.initialize_account(self.b)
+
+    def test_history_shows_only_own_orders(self):
+        _seed_price("000660", date(2024, 1, 2), 500)
+        _seed_price("005930", date(2024, 1, 2), 900)
+        orders.create_order(self.a, "000660", 1, date(2024, 1, 2))
+        orders.create_order(self.b, "005930", 1, date(2024, 1, 2))
+        self.client.force_login(self.a)
+        res = self.client.get("/orders")
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "000660")
+        self.assertNotContains(res, "005930")  # 타인 주문 비노출
+
+    def test_only_pending_shows_execute_form(self):
+        _seed_price("005930", date(2024, 1, 2), 900)
+        _seed_price("005930", date(2024, 1, 3), 1000)
+        pend = orders.create_order(self.a, "005930", 1, date(2024, 1, 2))["order_id"]
+        done = orders.create_order(self.a, "005930", 1, date(2024, 1, 2))["order_id"]
+        with patch("trading.market_data.fetch_ohlcv", side_effect=AssertionError):
+            orders.execute_order(self.a, done)
+        self.client.force_login(self.a)
+        res = self.client.get("/orders")
+        self.assertContains(res, f"/orders/{pend}/execute")
+        self.assertNotContains(res, f"/orders/{done}/execute")
+
+    def test_execute_pending_uses_next_day_open_303_no_fetch(self):
+        _seed_price("005930", date(2024, 1, 2), 900)
+        _seed_price("005930", date(2024, 1, 3), 1000)
+        oid = orders.create_order(self.a, "005930", 2, date(2024, 1, 2))["order_id"]
+        self.client.force_login(self.a)
+        with patch("trading.market_data.fetch_ohlcv", side_effect=AssertionError("외부 수집 호출")):
+            res = self.client.post(f"/orders/{oid}/execute")
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res["Location"], f"/orders?executed={oid}")
+        order = VirtualBuyOrder.objects.get(id=oid)
+        self.assertEqual(order.status, "filled")
+        self.assertEqual(order.execution_trade_date, date(2024, 1, 3))
+        self.assertEqual(order.base_open_price_krw, 1000)
+
+    def test_other_users_order_execute_is_404(self):
+        _seed_price("005930", date(2024, 1, 2), 900)
+        b_oid = orders.create_order(self.b, "005930", 1, date(2024, 1, 2))["order_id"]
+        self.client.force_login(self.a)
+        with patch("trading.market_data.fetch_ohlcv", side_effect=AssertionError):
+            res = self.client.post(f"/orders/{b_oid}/execute")
+        self.assertEqual(res.status_code, 404)
+        self.assertEqual(VirtualBuyOrder.objects.get(id=b_oid).status, "pending")
+
+    def test_missing_next_day_price_keeps_pending(self):
+        _seed_price("005930", date(2024, 1, 2), 900)  # 결정일만, 다음 거래일 미저장
+        oid = orders.create_order(self.a, "005930", 1, date(2024, 1, 2))["order_id"]
+        self.client.force_login(self.a)
+        with patch("trading.market_data.fetch_ohlcv", side_effect=AssertionError("외부 수집 호출")):
+            res = self.client.post(f"/orders/{oid}/execute")
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(VirtualBuyOrder.objects.get(id=oid).status, "pending")
+        self.assertContains(res, "아직 저장되지 않았습니다", status_code=409)
+
+    def test_created_banner_only_for_own_integer_order(self):
+        _seed_price("005930", date(2024, 1, 2), 900)
+        a_oid = orders.create_order(self.a, "005930", 1, date(2024, 1, 2))["order_id"]
+        b_oid = orders.create_order(self.b, "005930", 1, date(2024, 1, 2))["order_id"]
+        self.client.force_login(self.a)
+        # 본인 주문 ID일 때만 성공 안내를 보인다.
+        self.assertContains(self.client.get(f"/orders?created={a_oid}"), "만들었습니다")
+        # 임의 ID·잘못된 형식·타인 주문 ID에는 안내를 보이지 않는다.
+        self.assertNotContains(self.client.get("/orders?created=999999"), "만들었습니다")
+        self.assertNotContains(self.client.get("/orders?created=abc"), "만들었습니다")
+        self.assertNotContains(self.client.get(f"/orders?created={b_oid}"), "만들었습니다")
+
+    def test_executed_banner_only_for_own_integer_order(self):
+        _seed_price("005930", date(2024, 1, 2), 900)
+        a_oid = orders.create_order(self.a, "005930", 1, date(2024, 1, 2))["order_id"]
+        b_oid = orders.create_order(self.b, "005930", 1, date(2024, 1, 2))["order_id"]
+        self.client.force_login(self.a)
+        self.assertContains(self.client.get(f"/orders?executed={a_oid}"), "가상 체결을 처리했습니다")
+        self.assertNotContains(self.client.get("/orders?executed=999999"), "가상 체결을 처리했습니다")
+        self.assertNotContains(self.client.get("/orders?executed=abc"), "가상 체결을 처리했습니다")
+        self.assertNotContains(self.client.get(f"/orders?executed={b_oid}"), "가상 체결을 처리했습니다")
+
+
+@override_settings(**POLICY)
+class AccountScreenTests(TestCase):
+    def setUp(self):
+        self.user = _make_user("acc@example.com")
+        self.client.force_login(self.user)
+
+    def test_guidance_when_no_account(self):
+        res = self.client.get("/account")
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "아직 가상 학습 계좌가 없습니다")
+        self.assertContains(res, "/setup")
+        self.assertEqual(VirtualAccount.objects.count(), 0)
+
+    def test_shows_own_account_and_ledger_readonly(self):
+        accounts.initialize_account(self.user)
+        before = (VirtualAccount.objects.count(), CashLedgerEntry.objects.count())
+        res = self.client.get("/account")
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "acc@example.com")
+        self.assertContains(res, "가상 학습 계좌 최초 적립")  # 개시 원장 설명
+        self.assertContains(res, "vtest")  # 정책 버전
+        # GET은 계좌·원장을 쓰지 않는다.
+        self.assertEqual((VirtualAccount.objects.count(), CashLedgerEntry.objects.count()), before)
+
+    def test_ledger_isolation_between_users(self):
+        accounts.initialize_account(self.user)
+        other = _make_user("other@example.com")
+        accounts.initialize_account(other)
+        other_acc = ownership.get_account_for_user(other)
+        CashLedgerEntry.objects.create(
+            account=other_acc, created_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            entry_type="opening_balance", amount_krw=1, description="OTHER-UNIQUE-DESC",
+        )
+        res = self.client.get("/account")
+        self.assertNotContains(res, "OTHER-UNIQUE-DESC")
+
+
+@override_settings(**POLICY)
+class HtmlPostCsrfTests(TestCase):
+    def test_trade_and_execute_require_csrf(self):
+        user = _make_user("csrf@example.com")
+        accounts.initialize_account(user)
+        _seed_price("005930", date(2024, 1, 2), 900)
+        oid = orders.create_order(user, "005930", 1, date(2024, 1, 2))["order_id"]
+        c = Client(enforce_csrf_checks=True)
+        c.force_login(user)
+        r1 = c.post("/trade", data={
+            "ticker": "005930", "quantity": "1", "decision_trade_date": "2024-01-02",
+        })
+        self.assertEqual(r1.status_code, 403)
+        r2 = c.post(f"/orders/{oid}/execute")
+        self.assertEqual(r2.status_code, 403)
+        # CSRF 없는 상태 변경은 주문 생성·체결을 하지 않는다.
+        self.assertEqual(VirtualBuyOrder.objects.filter(account__owner=user).count(), 1)
+        self.assertEqual(VirtualBuyOrder.objects.get(id=oid).status, "pending")
