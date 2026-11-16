@@ -1,0 +1,74 @@
+{% extends "trading/base.html" %}
+
+{% block title %}주몽 — 주문·거래 내역{% endblock %}
+{% block tagline %} · 주문·거래 내역{% endblock %}
+{% block disclaimer_extra %} 내 가상 주문만 표시합니다. 체결은 자동이 아니며, 대기 주문을 눌러 저장된 다음 거래일 시가로만 수동 시도합니다.{% endblock %}
+
+{% block content %}
+  <section class="order-history">
+    <h2>주문·거래 내역</h2>
+
+    {% if created_id %}
+      <p class="notice info" role="status">가상 매수 주문 #{{ created_id }}을(를) 만들었습니다. 가상·대기 상태이며 현금은 아직 차감되지 않았습니다. 아래에서 다음 거래일 시가로 가상 체결을 시도할 수 있습니다.</p>
+    {% endif %}
+    {% if executed_id %}
+      <p class="notice info" role="status">주문 #{{ executed_id }}의 가상 체결을 처리했습니다. 아래 상태에서 결과를 확인하세요.</p>
+    {% endif %}
+    {% if exec_error %}
+      <p class="notice warn" role="alert">{{ exec_error }}</p>
+    {% endif %}
+
+    {% if orders %}
+      <table class="stack order-table">
+        <caption>내 가상 매수 주문 (최신순). 금액은 KRW, 수량은 주. 저장된 실제 값만 표시합니다.</caption>
+        <thead>
+          <tr>
+            <th scope="col">주문</th>
+            <th scope="col">종목</th>
+            <th scope="col" class="num">수량 (주)</th>
+            <th scope="col">결정 거래일</th>
+            <th scope="col">상태</th>
+            <th scope="col">체결 거래일</th>
+            <th scope="col" class="num">기준 시가 (KRW)</th>
+            <th scope="col" class="num">가상 체결가 (KRW)</th>
+            <th scope="col" class="num">수수료 (KRW)</th>
+            <th scope="col" class="num">체결 금액 (KRW)</th>
+            <th scope="col">가상 체결</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for o in orders %}
+          <tr>
+            <td data-label="주문">{{ o.order_id }}</td>
+            <td data-label="종목">{{ o.ticker }}</td>
+            <td data-label="수량 (주)" class="num">{{ o.quantity }}</td>
+            <td data-label="결정 거래일">{{ o.decision_trade_date|date:"Y-m-d" }}</td>
+            <td data-label="상태">{{ o.status_label }}</td>
+            <td data-label="체결 거래일">{% if o.execution_trade_date %}{{ o.execution_trade_date|date:"Y-m-d" }}{% else %}—{% endif %}</td>
+            <td data-label="기준 시가 (KRW)" class="num">{% if o.base_open_price_krw is not None %}{{ o.base_open_price_krw }}{% else %}—{% endif %}</td>
+            <td data-label="가상 체결가 (KRW)" class="num">{% if o.execution_price_krw is not None %}{{ o.execution_price_krw }}{% else %}—{% endif %}</td>
+            <td data-label="수수료 (KRW)" class="num">{% if o.fee_krw is not None %}{{ o.fee_krw }}{% else %}—{% endif %}</td>
+            <td data-label="체결 금액 (KRW)" class="num">{% if o.gross_amount_krw is not None %}{{ o.gross_amount_krw }}{% else %}—{% endif %}</td>
+            <td data-label="가상 체결">
+              {% if o.is_pending %}
+                <form method="post" action="{% url 'trade_order_execute' o.order_id %}" class="inline-form">
+                  {% csrf_token %}
+                  <button type="submit">저장된 다음 거래일 시가로 가상 체결 시도</button>
+                </form>
+              {% else %}
+                <span class="empty-cell">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="help">상태 문구: <strong>대기 중 — 다음 거래일 시가 대기</strong>는 결정일 다음의 저장 거래일 시가를 기다리는 가상 주문입니다. <strong>가상 체결 완료</strong>는 저장된 시가로 가상 체결된 주문, <strong>가상 체결 거절 — 가용 현금 부족</strong>은 가용 가상 현금이 모자라 거절된 주문입니다. 모두 가상이며 실제 주문·자동 체결이 아닙니다.</p>
+    {% else %}
+      <div class="notice info">
+        <p class="headline">아직 주문이 없습니다.</p>
+        <p><a href="{% url 'trade' %}">가상 매수</a>에서 첫 가상 매수 주문을 만들 수 있습니다.</p>
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}

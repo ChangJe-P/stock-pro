@@ -1,0 +1,59 @@
+{% extends "trading/base.html" %}
+
+{% block title %}주몽 — 내 계정{% endblock %}
+{% block tagline %} · 내 계정{% endblock %}
+{% block disclaimer_extra %} 내 로그인 정보와 내 가상계좌·현금 원장만 읽기 전용으로 표시합니다. 이 화면은 계좌를 변경·재설정하지 않습니다.{% endblock %}
+
+{% block content %}
+  <section class="account">
+    <h2>내 계정</h2>
+    <dl class="kv">
+      <dt>로그인 이메일</dt><dd>{{ user_email }}</dd>
+    </dl>
+
+    {% if not account %}
+      <div class="notice info">
+        <p class="headline">아직 가상 학습 계좌가 없습니다.</p>
+        <p><a href="{% url 'setup' %}">데이터 준비</a>에서 가상 학습 계좌를 시작하면 정책·현금·현금 원장이 여기에 표시됩니다.</p>
+      </div>
+    {% else %}
+      <dl class="kv">
+        <dt>정책 버전</dt><dd>{{ account.policy_version }}</dd>
+        <dt>최초 가상 현금 <span class="unit">(KRW)</span></dt><dd>{{ account.initial_cash_krw }}</dd>
+        <dt>가용 현금 <span class="unit">(KRW)</span></dt><dd>{{ available_cash_krw }}</dd>
+      </dl>
+      <p class="help">학습용 가상 현금이며 실제 돈·계좌·주문과 무관합니다. 재설정·이메일·정책·OAuth 변경은 이 화면에서 제공하지 않습니다.</p>
+    {% endif %}
+  </section>
+
+  {% if account %}
+  <section class="ledger">
+    <h2>최근 현금 원장</h2>
+    {% if ledger_entries %}
+      <table class="stack ledger-table">
+        <caption>내 가상계좌 현금 원장 (최신순, 최대 20건). 금액은 KRW, 추가 전용 기록입니다.</caption>
+        <thead>
+          <tr>
+            <th scope="col">기록 시각</th>
+            <th scope="col">종류</th>
+            <th scope="col">설명</th>
+            <th scope="col" class="num">금액 (KRW)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in ledger_entries %}
+          <tr>
+            <td data-label="기록 시각">{{ e.created_at|date:"Y-m-d H:i:s" }}</td>
+            <td data-label="종류">{{ e.entry_type }}</td>
+            <td data-label="설명">{{ e.description }}</td>
+            <td data-label="금액 (KRW)" class="num">{% if e.amount_krw >= 0 %}+{% endif %}{{ e.amount_krw }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="empty-cell">현금 원장 기록이 없습니다.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+{% endblock %}

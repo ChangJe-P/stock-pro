@@ -12,6 +12,11 @@ urlpatterns = [
     path("logout/", views.logout_view, name="logout"),
     # 읽기 전용 대시보드
     path("", views.dashboard, name="dashboard"),
+    # 사용자별 가상투자 화면(T-011, HTML)
+    path("trade", views.trade, name="trade"),
+    path("orders", views.orders_history, name="orders_history"),
+    path("orders/<int:order_id>/execute", views.trade_order_execute, name="trade_order_execute"),
+    path("account", views.account_view, name="account_view"),
     # 시작·데이터 준비 화면(T-007, HTML)
     path("setup", views.setup, name="setup"),
     path("setup/account/initialize", views.setup_account_initialize, name="setup_account_initialize"),

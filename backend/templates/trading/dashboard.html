@@ -1,31 +1,10 @@
-{% load static %}<!DOCTYPE html>
-<html lang="ko">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>주몽 — 가상 학습 투자 장부</title>
-  <link rel="stylesheet" href="{% static 'trading/dashboard.css' %}">
-</head>
-<body>
-  <div class="page">
-    <header class="site-header">
-      <h1>주몽</h1>
-      <p class="tagline">가상 학습 투자 장부 · 읽기 전용 화면</p>
-      <p class="disclaimer">{{ disclaimer }} 이 화면은 조회만 하며 데이터 수집·계좌 초기화·주문 체결을 시작하지 않습니다.</p>
-      <nav class="site-nav" aria-label="주요 화면">
-        <a href="{% url 'dashboard' %}" aria-current="page">대시보드</a>
-        <a href="{% url 'setup' %}">시작·데이터 준비</a>
-      </nav>
-      <div class="user-bar">
-        <span class="user-email">{{ user_email }}</span>
-        <form method="post" action="{% url 'logout' %}" class="logout-form">
-          {% csrf_token %}
-          <button type="submit">로그아웃</button>
-        </form>
-      </div>
-    </header>
+{% extends "trading/base.html" %}
 
-    <main>
+{% block title %}주몽 — 가상 학습 투자 장부{% endblock %}
+{% block tagline %} · 대시보드{% endblock %}
+{% block disclaimer_extra %} 이 대시보드는 조회만 하며 데이터 수집·계좌 초기화·주문 체결을 시작하지 않습니다.{% endblock %}
+
+{% block content %}
     {% if db_error %}
       <section class="notice warn">
         <h2>상태</h2>
@@ -37,9 +16,9 @@
         <h2>가상계좌</h2>
         <p class="headline">아직 가상 학습 계좌가 없습니다.</p>
         {% if can_claim_legacy %}
-          <p><a href="{% url 'setup' %}">시작·데이터 준비</a>에서 기존 가상 학습 기록을 연결하거나 새 가상계좌를 시작할 수 있습니다.</p>
+          <p><a href="{% url 'setup' %}">데이터 준비</a>에서 기존 가상 학습 기록을 연결하거나 새 가상계좌를 시작할 수 있습니다.</p>
         {% else %}
-          <p><a href="{% url 'setup' %}">시작·데이터 준비</a>에서 가상계좌 시작을 누르면 보유 종목과 평가 결과가 여기에 표시됩니다.</p>
+          <p><a href="{% url 'setup' %}">데이터 준비</a>에서 가상계좌 시작을 누르면 보유 종목과 평가 결과가 여기에 표시됩니다.</p>
         {% endif %}
       </section>
     {% else %}
@@ -172,7 +151,7 @@
         <h2>최근 매수 주문</h2>
         {% if recent_orders %}
           <table class="stack">
-            <caption>최근 주문 (최신순, 최대 20건)</caption>
+            <caption>최근 주문 (최신순, 최대 20건) · 전체는 <a href="{% url 'orders_history' %}">주문·거래 내역</a>에서 확인</caption>
             <thead>
               <tr>
                 <th scope="col">주문</th>
@@ -199,13 +178,10 @@
             </tbody>
           </table>
         {% else %}
-          <p class="empty-cell">아직 주문이 없습니다.</p>
+          <p class="empty-cell">아직 주문이 없습니다. <a href="{% url 'trade' %}">가상 매수</a>에서 첫 주문을 만들 수 있습니다.</p>
         {% endif %}
       </section>
       </div>{# /col-right #}
       </div>{# /dashboard-grid #}
     {% endif %}
-    </main>
-  </div>
-</body>
-</html>
+{% endblock %}
