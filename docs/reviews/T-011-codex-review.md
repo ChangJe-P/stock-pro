@@ -2,9 +2,9 @@
 task_id: T-011
 branch: codex/ui-flow
 base: origin/dev (1245083)
-reviewed_head: 25092b9
-status: changes_requested_docs_only
-reviewed_at: 2026-11-18
+reviewed_head: 16e0c5f
+status: approved
+reviewed_at: 2026-11-30
 ---
 
 # T-011 Codex 검토
@@ -130,3 +130,18 @@ reviewed_at: 2026-11-18
 ## 수정본 병합 판단
 
 **서비스 구현과 자동 검증은 승인 가능하다.** 이전 P1 두 건과 기능 P2는 해결됐고 새 P0·P1은 없다. 다만 인수인계의 OAuth 상태 설명 한 줄은 실제 상태와 다르므로, push·PR 전에 위 P2 문서만 바로잡고 커밋하는 것을 권장한다. 이 수정은 서비스 코드를 건드리지 않으므로 Codex는 문서 diff만 확인하면 최종 승인할 수 있다.
+
+---
+
+## 최종 확인 — 2026-11-30
+
+- 현재 브랜치 `codex/ui-flow`, HEAD `16e0c5f`, 작업 트리 깨끗함. `origin/dev` 대비 T-011 범위의 화면·view·form·테스트·명세·인수인계·검토 문서만 변경됐다.
+- `16e0c5f`는 인수인계의 OAuth 상태 설명만 수정했다. 이전 독립 검증 시점인 `25092b9` 이후 서비스 코드와 테스트 코드는 변경되지 않았다(`git diff --name-status 25092b9..HEAD`).
+- 인수인계는 로컬 OAuth 설정이 존재하지만 T-011에서 실제 Google 로그인은 다시 실행하지 않았고 화면 검증에는 데모 세션을 사용했다고 명확히 기록한다. Client ID·Secret·값의 길이·마스킹값은 기록하지 않았다. 앞서 남은 P2는 해결됐다.
+- `git diff --check origin/dev...HEAD` 통과. 로컬 `backend/.venv`에서 `python manage.py check`는 `System check identified no issues (0 silenced).`로 통과했다.
+- 오늘 Docker 엔진에 연결할 수 없어 PostgreSQL 기반 `manage.py test trading` 103개와 migration dry-run을 다시 실행하지 못했다. 로컬 migration dry-run 시도는 DB 설정 미주입으로 `settings.DATABASES is improperly configured`가 발생했다. 이는 코드 실패 판정이 아니라 **오늘 재검증 불가**로 기록한다. 2026-11-18의 Docker 독립 검증에서는 같은 서비스·테스트 코드로 103개 테스트, `check`, migration dry-run이 통과했다.
+- 1440·1024·768·375px 화면 결과는 Claude 인수인계의 수동 확인 기록이다. Codex가 이번 확인에서 브라우저로 재현한 결과는 아니다. 실제 Google OAuth 재로그인 및 KRX/pykrx 네트워크 수집 성공도 T-011에서 재검증하지 않았다.
+
+### 최종 판정
+
+**T-011 완료·병합 가능.** 기존 P1 두 건과 P2 두 건이 해결됐고 새 P0·P1·P2는 확인되지 않았다. 오늘 DB 테스트를 재실행하지 못한 제한을 위에 명시하며, 서비스 코드가 이전 독립 통과 시점과 동일하다는 Git 증거를 근거로 승인한다. push·PR·병합은 이번 검증에서 수행하지 않았다.
