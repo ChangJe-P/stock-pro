@@ -124,6 +124,19 @@ button[type="submit"]:hover { background: #16304f; }
 .reasons { margin: 0.25rem 0 0; padding-left: 1.25rem; }
 .reasons li { margin: 0.15rem 0; }
 
+/* T-011 가상 매수 form·주문 내역·현금 원장 */
+fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-2); margin: 0; display: grid; gap: var(--space-2); }
+legend { color: var(--brand); font-weight: 600; padding: 0 0.4rem; }
+.field-error { color: var(--loss); font-size: 0.9rem; margin: 0.15rem 0 0; font-weight: 600; }
+.form-field input[type="number"] { font-variant-numeric: tabular-nums; }
+.inline-form { margin: 0; }
+.inline-form button[type="submit"] { font-size: 0.9rem; padding: 0.45rem 0.7rem; min-height: 44px; }
+/* 열이 많은 주문 표는 넓은 화면에서 넘칠 때만 가로 스크롤(모바일은 아래 stack 규칙으로 쌓는다). */
+@media (min-width: 769px) {
+  .order-table { font-size: 0.95rem; }
+  .order-history .order-table { display: block; overflow-x: auto; }
+}
+
 /* 손익 상태(국내 관례): 이익·상승 빨강, 손실·하락 파랑. 색은 보조 수단이며 텍스트·부호를 함께 쓴다. */
 .state-positive { color: var(--up); }
 .state-negative { color: var(--down); }

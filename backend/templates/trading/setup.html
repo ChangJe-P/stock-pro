@@ -1,33 +1,10 @@
-{% load static %}<!DOCTYPE html>
-<html lang="ko">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>주몽 — 가상투자 시작·데이터 준비</title>
-  <link rel="stylesheet" href="{% static 'trading/dashboard.css' %}">
-</head>
-<body>
-  <div class="page">
-    <header class="site-header">
-      <h1>주몽</h1>
-      <p class="tagline">가상 학습 투자 장부 · 시작·데이터 준비</p>
-      <p class="disclaimer">{{ disclaimer }} 계좌 생성과 일봉 수집은 아래 버튼(명시적 요청)으로만 시작합니다. 화면을 보거나 새로고침해도 수집·체결·원장 쓰기를 시작하지 않습니다.</p>
-      <nav class="site-nav" aria-label="주요 화면">
-        <a href="{% url 'dashboard' %}">대시보드</a>
-        <a href="{% url 'setup' %}" aria-current="page">시작·데이터 준비</a>
-      </nav>
-      {% if user_email %}
-      <div class="user-bar">
-        <span class="user-email">{{ user_email }}</span>
-        <form method="post" action="{% url 'logout' %}" class="logout-form">
-          {% csrf_token %}
-          <button type="submit">로그아웃</button>
-        </form>
-      </div>
-      {% endif %}
-    </header>
+{% extends "trading/base.html" %}
 
-    <main>
+{% block title %}주몽 — 가상투자 시작·데이터 준비{% endblock %}
+{% block tagline %} · 데이터 준비{% endblock %}
+{% block disclaimer_extra %} 계좌 생성과 일봉 수집은 아래 버튼(명시적 요청)으로만 시작합니다. 화면을 보거나 새로고침해도 수집·체결·원장 쓰기를 시작하지 않습니다.{% endblock %}
+
+{% block content %}
     {% if db_error %}
       <section class="notice warn">
         <h2>상태</h2>
@@ -41,7 +18,7 @@
         <ol class="flow">
           <li><span class="flow-step">1</span> 가상계좌 시작 <span class="flow-desc">최초 가상 현금으로 학습 계좌를 한 번 만듭니다.</span></li>
           <li><span class="flow-step">2</span> 일봉 수동 수집 <span class="flow-desc">학습할 종목·기간의 저장용 일봉을 직접 요청해 모읍니다.</span></li>
-          <li><span class="flow-step">3</span> 대시보드 확인 <span class="flow-desc">보유 종목과 평가 결과를 대시보드에서 복기합니다.</span></li>
+          <li><span class="flow-step">3</span> 가상 매수·체결 <span class="flow-desc"><a href="{% url 'trade' %}">가상 매수</a>에서 주문을 만들고 <a href="{% url 'orders_history' %}">주문·거래 내역</a>에서 체결을 복기합니다.</span></li>
         </ol>
       </section>
 
@@ -155,7 +132,4 @@
       </section>
       {% endif %}
     {% endif %}
-    </main>
-  </div>
-</body>
-</html>
+{% endblock %}

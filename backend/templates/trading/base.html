@@ -1,0 +1,38 @@
+{% load static %}<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}주몽 — 가상 학습 투자 장부{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'trading/dashboard.css' %}">
+</head>
+<body>
+  <div class="page">
+    <header class="site-header">
+      <h1>주몽</h1>
+      <p class="tagline">가상 학습 투자 장부{% block tagline %}{% endblock %}</p>
+      <p class="disclaimer">{{ disclaimer }}{% block disclaimer_extra %}{% endblock %}</p>
+      <nav class="site-nav" aria-label="주요 화면">
+        <a href="{% url 'dashboard' %}"{% if active_nav == 'dashboard' %} aria-current="page"{% endif %}>대시보드</a>
+        <a href="{% url 'trade' %}"{% if active_nav == 'trade' %} aria-current="page"{% endif %}>가상 매수</a>
+        <a href="{% url 'orders_history' %}"{% if active_nav == 'orders' %} aria-current="page"{% endif %}>주문·거래 내역</a>
+        <a href="{% url 'setup' %}"{% if active_nav == 'setup' %} aria-current="page"{% endif %}>데이터 준비</a>
+        <a href="{% url 'account_view' %}"{% if active_nav == 'account' %} aria-current="page"{% endif %}>내 계정</a>
+      </nav>
+      {% if user_email %}
+      <div class="user-bar">
+        <span class="user-email">{{ user_email }}</span>
+        <form method="post" action="{% url 'logout' %}" class="logout-form">
+          {% csrf_token %}
+          <button type="submit">로그아웃</button>
+        </form>
+      </div>
+      {% endif %}
+    </header>
+
+    <main>
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

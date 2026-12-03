@@ -16,7 +16,7 @@ from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import DatabaseError, connection
-from django.http import HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
@@ -26,7 +26,15 @@ from . import accounts, market_data, orders, ownership, portfolio
 from .accounts import DISCLAIMER
 from .config import VirtualPolicyError, load_virtual_policy, market_data_configured
 from .errors import ApiError
+from .forms import VirtualBuyOrderForm
 from .models import MarketDataCollectionRun, VirtualBuyOrder
+
+# 저장된 주문 상태를 화면용 한글 문구로 옮긴다(내부 값과 함께 표시).
+_ORDER_STATUS_LABEL = {
+    "pending": "대기 중 — 다음 거래일 시가 대기",
+    "filled": "가상 체결 완료",
+    "rejected_insufficient_cash": "가상 체결 거절 — 가용 현금 부족",
+}
 
 _TICKER = re.compile(r"^\d{6}$")
 
@@ -233,6 +241,7 @@ def dashboard(request):
     context = {
         "account": None, "portfolio": None, "recent_orders": [], "disclaimer": DISCLAIMER,
         "db_error": False, "user_email": request.user.email, "can_claim_legacy": False,
+        "active_nav": "dashboard",
     }
     try:
         account = ownership.get_account_for_user(request.user)
@@ -264,6 +273,7 @@ def _setup_context(user) -> dict:
         "can_claim_legacy": False,
         "user_email": getattr(user, "email", ""),
         "adjusted_label": "비조정 (adjusted=False)",
+        "active_nav": "setup",
     }
     try:
         account = ownership.get_account_for_user(user)
@@ -288,7 +298,8 @@ def _setup_context(user) -> dict:
 
 def _db_error_response(request):
     return render(
-        request, "trading/setup.html", {"disclaimer": DISCLAIMER, "db_error": True}, status=503
+        request, "trading/setup.html",
+        {"disclaimer": DISCLAIMER, "db_error": True, "active_nav": "setup"}, status=503,
     )
 
 
@@ -385,3 +396,125 @@ def setup_market_data_collect(request):
     response = HttpResponseRedirect(reverse("setup") + f"?collection_run={result['run_id']}")
     response.status_code = 303
     return response
+
+
+# --- 가상 매수 입력 화면 /trade(로그인 사용자 범위) --------------------------
+
+@login_required(login_url="/login/")
+@require_http_methods(["GET", "POST"])
+def trade(request):
+    """가상 매수 주문 입력. 계좌가 없으면 안내만, 있으면 CSRF form으로 기존 서비스를 호출한다.
+
+    유효한 POST는 orders.create_order(request.user, ...)만 호출하고 303으로 내역 화면에 이동한다.
+    새 가격 수집·외부 요청·현금 예약·체결을 시작하지 않는다.
+    """
+    account = ownership.get_account_for_user(request.user)
+    ctx = {
+        "disclaimer": DISCLAIMER, "active_nav": "trade",
+        "user_email": request.user.email, "account": account, "form": None,
+    }
+    if account is None:
+        return render(request, "trading/trade.html", ctx)
+
+    if request.method == "POST":
+        form = VirtualBuyOrderForm(request.POST)
+        if form.is_valid():
+            try:
+                result = orders.create_order(
+                    request.user,
+                    form.cleaned_data["ticker"],
+                    form.cleaned_data["quantity"],
+                    form.cleaned_data["decision_trade_date"],
+                )
+            except ApiError as exc:
+                # 저장 일봉 부재·계좌 상태 등 서비스 오류는 값과 무관한 안전한 설명으로 보인다.
+                form.add_error(None, exc.detail)
+            else:
+                response = HttpResponseRedirect(
+                    reverse("orders_history") + f"?created={result['order_id']}"
+                )
+                response.status_code = 303
+                return response
+        ctx["form"] = form
+        return render(request, "trading/trade.html", ctx)
+
+    ctx["form"] = VirtualBuyOrderForm()
+    return render(request, "trading/trade.html", ctx)
+
+
+# --- 주문·거래 내역 /orders(로그인 사용자 범위) ------------------------------
+
+def _own_order_id(raw, own_ids):
+    """query parameter가 정수이며 현재 사용자의 주문 ID일 때만 반환한다(아니면 None).
+
+    임의 값·잘못된 형식·타인 주문 ID는 성공 안내로 표시하지 않는다.
+    """
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if value in own_ids else None
+
+
+def _orders_context(request) -> dict:
+    """현재 사용자의 주문만 최신순으로 담는다(외부 수집·체결 미시작)."""
+    data = orders.list_orders(request.user)
+    rows = []
+    own_ids = set()
+    for o in reversed(data["orders"]):  # list_orders는 오래된 순 → 최신순으로 뒤집는다.
+        o["status_label"] = _ORDER_STATUS_LABEL.get(o["status"], o["status"])
+        o["is_pending"] = o["status"] == "pending"
+        own_ids.add(o["order_id"])
+        rows.append(o)
+    return {
+        "disclaimer": DISCLAIMER, "active_nav": "orders",
+        "user_email": request.user.email, "orders": rows,
+        "created_id": _own_order_id(request.GET.get("created"), own_ids),
+        "executed_id": _own_order_id(request.GET.get("executed"), own_ids),
+        "exec_error": None,
+    }
+
+
+@login_required(login_url="/login/")
+@require_http_methods(["GET"])
+def orders_history(request):
+    """현재 사용자의 주문 상태·체결 결과만 읽기 전용으로 표시한다."""
+    return render(request, "trading/orders.html", _orders_context(request))
+
+
+@login_required(login_url="/login/")
+@require_http_methods(["POST"])
+def trade_order_execute(request, order_id: int):
+    """대기 주문 한 건만 수동 가상 체결한다. 타인·없는 주문은 존재를 밝히지 않고 404."""
+    try:
+        orders.execute_order(request.user, order_id)
+    except ApiError as exc:
+        if exc.status_code == 404:
+            raise Http404()
+        # 다음 거래일 시가 미저장(409) 등: pending 유지, 외부 수집 없이 안전 안내로 내역 재표시.
+        ctx = _orders_context(request)
+        ctx["exec_error"] = exc.detail
+        return render(request, "trading/orders.html", ctx, status=exc.status_code)
+    response = HttpResponseRedirect(reverse("orders_history") + f"?executed={order_id}")
+    response.status_code = 303
+    return response
+
+
+# --- 내 계정 /account(로그인 사용자 범위, 읽기 전용) -------------------------
+
+@login_required(login_url="/login/")
+@require_http_methods(["GET"])
+def account_view(request):
+    """현재 로그인 이메일·내 가상계좌·최근 현금 원장(최대 20건)만 읽기 전용으로 표시한다."""
+    account = ownership.get_account_for_user(request.user)
+    ctx = {
+        "disclaimer": DISCLAIMER, "active_nav": "account",
+        "user_email": request.user.email, "account": account,
+        "available_cash_krw": None, "ledger_entries": [],
+    }
+    if account is not None:
+        ctx["available_cash_krw"] = accounts.available_cash(account)
+        ctx["ledger_entries"] = list(
+            account.ledger_entries.order_by("-created_at", "-id")[:20]
+        )
+    return render(request, "trading/account.html", ctx)
