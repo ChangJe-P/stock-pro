@@ -98,13 +98,19 @@ docker volume ls --filter "label=com.docker.compose.project=stock-pro-study"
   Docker Desktop을 실행한 뒤 다시 시도하세요.
 - **`.env` 없음**: 실제 전환을 중단합니다(존재만 확인하며 내용은 읽지 않습니다). 루트에 `.env`를 둔 뒤
   다시 시도하세요.
-- **legacy 볼륨 없음**: 빈 기존 DB를 만들지 않고 중단합니다. 기존 환경을 한 번도 실행한 적이 없다면
-  `docker compose -p stock-pro up -d --build`로 먼저 만드세요.
-- **대상 기동 실패**: 스크립트가 현재 상태와 수동 복구 명령을 안내합니다. 수동 복구는 삭제 없이
-  `stop`과 `up -d --build`만 씁니다:
+- **legacy 볼륨 없음**: 빈 기존 DB를 자동으로 만들지 않고 중단합니다. **새로 만드는 명령(`up` 등)을
+  실행하지 마세요** — 빈 볼륨이 생기면 과거 기록이 복구된 것으로 오해할 수 있습니다. 대신 볼륨 이름을
+  확인하고(`docker volume ls --filter "label=com.docker.compose.project=stock-pro"`), 백업·다른 Docker
+  컨텍스트/엔진을 쓰고 있지 않은지 점검하세요. 기존 볼륨을 **확인한 뒤에만** 전환을 다시 시도합니다.
+- **대상 기동 실패**: 스크립트가 현재 상태와 복구 안내를 출력합니다. 복구는 삭제 없이, **저장소 루트에서
+  전환 스크립트를 다시 실행**하는 방식을 권장합니다(스크립트가 `-f`로 이 저장소의 compose 파일을 쓰고
+  legacy 전환 전 볼륨을 확인합니다):
   ```powershell
-  docker compose -p stock-pro-study stop
-  docker compose -p stock-pro up -d --build
+  powershell -NoProfile -File scripts/Use-JumongData.ps1 -Target study   # 또는 -Target legacy
+  ```
+  실행 중인 대상 컨테이너만 멈추려면(데이터 보존), 저장소 루트에서 compose 파일을 명시해 `stop`만 씁니다:
+  ```powershell
+  docker compose -p <project> -f docker-compose.yml stop
   ```
 
 ## 하지 말아야 할 것

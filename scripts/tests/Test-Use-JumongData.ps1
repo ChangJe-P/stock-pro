@@ -11,7 +11,9 @@ Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
 $scriptsDir = Split-Path -Parent $PSScriptRoot
+$repoRoot   = Split-Path -Parent $scriptsDir
 $main       = Join-Path $scriptsDir 'Use-JumongData.ps1'
+$guide      = Join-Path $repoRoot 'docs\LOCAL_DATA_ISOLATION.md'
 
 $failures = New-Object System.Collections.Generic.List[string]
 function Assert([bool]$Condition, [string]$Name) {
@@ -69,6 +71,27 @@ Assert (-not ($content -match 'compose[^\r\n]*\bdown\b')) "docker compose down �
 # 전환은 stop 과 up -d --build 만 사용한다.
 Assert ($content -match '\bstop\b') "stop 명령을 사용한다"
 Assert ($content -match "'up',\s*'-d',\s*'--build'") "up -d --build 명령을 배열 인자로 사용한다"
+
+# 7) 누락 볼륨 회귀: 새 (빈) DB를 만드는 up 명령을 안내하지 않는다.
+#    실제 up 호출은 변수($targetProject)로만 조립되므로, 리터럴 'stock-pro up'은 어떤 안내에도 없어야 한다.
+Assert ($content -match '자동 생성하지 않고 중단') "legacy 볼륨 누락 시 빈 DB 생성 없이 중단한다"
+Assert ($content -match '새 DB를 만드는 명령') "legacy 볼륨 누락 안내가 생성 금지를 명시한다"
+Assert (-not ($content -match '-p\s+stock-pro\s+up')) "스크립트 안내에 raw 'docker compose -p stock-pro up'(빈 legacy 볼륨 생성)이 없다"
+Assert (-not ($content -match '-p\s+stock-pro-study\s+up')) "스크립트 안내에 raw 'docker compose -p stock-pro-study up'이 없다"
+
+# 8) 복구 명령은 실행 위치 독립: stop 안내에 -f(저장소 compose 경로)가 있다.
+Assert ($content -match '-p \$targetProject -f') "복구 stop 안내가 -f 로 저장소 compose 파일을 명시한다"
+
+# 9) 성공 문구는 상태 미확인을 밝히고 localhost 호스트를 하드코딩하지 않는다.
+Assert (-not ($content -match 'localhost')) "성공/안내 문구에 localhost 호스트를 하드코딩하지 않는다"
+Assert ($content -match '상태는 아직 확인하지 않았습니다') "기동 직후 문구가 상태 미확인을 밝힌다"
+
+# 10) 가이드 문서: 누락 볼륨에 새 legacy DB 생성 up 명령이 없다.
+Assert (Test-Path -LiteralPath $guide) "로컬 데이터 분리 가이드가 존재한다"
+# .md는 BOM이 없어 PS 5.1 Get-Content가 한글을 깨뜨릴 수 있으므로 UTF-8로 명시적으로 읽는다.
+$guideContent = [System.IO.File]::ReadAllText($guide, [System.Text.Encoding]::UTF8)
+Assert (-not ($guideContent -match '-p\s+stock-pro\s+up')) "가이드: 누락 볼륨에 raw legacy up 생성 명령이 없다"
+Assert ($guideContent -match '새로 만드는 명령') "가이드: 누락 볼륨 시 생성 금지를 명시한다"
 
 # 6) 양방향 -WhatIf: Docker 없이 대상 프로젝트와 stop → up 순서를 출력한다.
 $studyOut = (& $main -Target 'study' -WhatIf *>&1 | Out-String)

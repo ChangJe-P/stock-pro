@@ -98,7 +98,15 @@ if ($Target -eq 'legacy') {
         throw "Docker 엔진에 접근할 수 없어 기존 볼륨을 확인하지 못했습니다. Docker Desktop이 실행 중인지 확인하세요. 기존 DB는 변경하지 않았습니다."
     }
     if (-not $existingVolumes) {
-        throw "기존 'stock-pro'의 postgres-data 볼륨을 레이블로 찾을 수 없습니다. 빈 기존 DB를 자동 생성하지 않고 중단합니다. 기존 환경을 한 번도 실행하지 않았다면 먼저 'docker compose -p stock-pro up -d --build'로 생성하세요. 이 스크립트는 기존 DB를 변경하지 않았습니다."
+        # 데이터 보존이 목적이므로 '빈 볼륨을 만드는' up 명령을 안내하지 않는다. 확인만 안내한다.
+        throw @"
+기존 'stock-pro'의 postgres-data 볼륨을 레이블로 찾을 수 없습니다. 빈 기존 DB를 자동 생성하지 않고 중단합니다.
+새 DB를 만드는 명령(up 등)을 실행하지 마세요. 빈 볼륨이 생기면 과거 기록이 복구된 것으로 오해할 수 있습니다.
+다음을 점검하세요(데이터를 만들거나 바꾸지 않습니다):
+  - 볼륨 이름 확인: docker volume ls --filter "label=com.docker.compose.project=stock-pro"
+  - 다른 Docker 컨텍스트/엔진을 쓰고 있지 않은지, 백업이 있는지 확인
+기존 볼륨이 확인되기 전에는 전환을 다시 시도하지 마세요. 이 스크립트는 기존 DB를 변경하지 않았습니다.
+"@
     }
 }
 
@@ -117,13 +125,17 @@ if ($PSCmdlet.ShouldProcess("$sourceProject stop → $targetProject up -d --buil
         & docker @upArgs
         if ($LASTEXITCODE -ne 0) { throw "프로젝트 '$targetProject' 기동에 실패했습니다(exit $LASTEXITCODE)." }
 
-        Write-Info "전환 완료: 현재 활성 프로젝트는 '$targetProject' 입니다. http://localhost:<FRONTEND_PORT>/health 로 확인하세요."
+        # 종료 코드 0은 Compose 기동 명령의 완료일 뿐, web/DB 정상 여부가 아니다. 호스트 주소는 하드코딩하지 않는다.
+        Write-Info "Compose 기동 명령이 종료 코드 0으로 끝났습니다(대상: '$targetProject'). web/DB 상태는 아직 확인하지 않았습니다 — 접속 주소와 /health 확인 방법은 docs/ENVIRONMENT.md와 docs/LOCAL_DATA_ISOLATION.md를 참고해 직접 확인하세요."
     }
     catch {
+        # 복구는 삭제 없이, 이 스크립트를 다시 실행하는 방식을 권장한다(-f 저장소 compose 경로·legacy 볼륨 확인 포함).
+        # 기존 볼륨이 없을 수 있으므로 raw 'up'(빈 볼륨 생성 위험)은 안내하지 않는다.
         Write-Warning "전환 중 문제가 발생했습니다: $($_.Exception.Message)"
         Write-Warning "이 스크립트는 기존 DB·볼륨을 삭제·초기화하지 않았습니다."
-        Write-Warning "수동 복구(대상 재시도): docker compose -p $sourceProject stop  그리고  docker compose -p $targetProject up -d --build"
-        Write-Warning "기존(legacy) 환경으로 되돌리기: docker compose -p $StudyProject stop  그리고  docker compose -p $LegacyProject up -d --build"
+        Write-Warning "복구: 저장소 루트에서 이 스크립트를 다시 실행하세요(볼륨 확인·-f 경로 포함): powershell -NoProfile -File scripts/Use-JumongData.ps1 -Target $Target"
+        Write-Warning "실행 중인 대상 컨테이너만 멈추려면(데이터 보존): docker compose -p $targetProject -f ""$composeFile"" stop"
+        Write-Warning "기존(legacy)로 되돌리려면: powershell -NoProfile -File scripts/Use-JumongData.ps1 -Target legacy  (기존 볼륨이 없으면 빈 DB를 만들지 않고 중단합니다)"
         throw
     }
 }
