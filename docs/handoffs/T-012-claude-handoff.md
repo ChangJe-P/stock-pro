@@ -44,6 +44,26 @@ Windows PowerShell 5.1은 BOM 없는 `.ps1`을 ANSI 코드페이지로 읽어 �
 파일은 **UTF-8 with BOM**으로 저장했다. 비밀값·`.env` 값/길이/마스킹 값은 어디에도 출력·기록하지
 않았다.
 
+## 검토 대응 (Codex T-012 리뷰: P1·P2)
+
+기존 DB·볼륨은 건드리지 않고 문구·안내·회귀 검사만 수정했다. 실제 환경 전환은 하지 않았다.
+
+- **P1 — 누락 볼륨 시 빈 legacy DB 생성 명령 안내 제거**: `scripts/Use-JumongData.ps1`의 legacy
+  볼륨 누락 `throw` 메시지에서 `docker compose -p stock-pro up ...` 생성 명령을 없애고, 볼륨
+  이름 확인(`docker volume ls --filter ...`)·백업/컨텍스트 점검만 안내하도록 바꿨다. 실패 복구
+  안내도 raw `up`(빈 볼륨 생성 위험)을 제거하고, 저장소 루트에서 이 스크립트를 다시 실행하는
+  방식(볼륨 확인·`-f` 포함)만 권장한다. `docs/LOCAL_DATA_ISOLATION.md`의 "legacy 볼륨 없음"·
+  "대상 기동 실패" 항목도 동일하게 수정했다.
+- **P2(실행 위치 독립성)**: 복구 `stop` 안내에 `-f "<저장소>/docker-compose.yml"`를 명시해 다른
+  작업 디렉터리에서도 이 저장소의 compose 파일을 쓰도록 했다.
+- **P2(성공 문구·호스트 하드코딩)**: `up` 종료 코드 0 직후 문구를 "Compose 기동 명령 종료(상태
+  미확인)"로 바꾸고, `http://localhost:...` 하드코딩을 제거해 접속·`/health` 확인은 `docs/ENVIRONMENT.md`·
+  `docs/LOCAL_DATA_ISOLATION.md`를 보도록 안내한다.
+- **회귀 검사 추가**(`scripts/tests/Test-Use-JumongData.ps1`): 누락 볼륨 안내에 새 DB 생성(`up`)
+  명령이 없음(스크립트·가이드 모두 `-p stock-pro up` 리터럴 부재), 중단·생성 금지 문구 존재,
+  복구 `stop`의 `-f` 명시, 성공 문구의 상태 미확인·`localhost` 미하드코딩을 검증한다. 실제 볼륨을
+  삭제하지 않고 정적·`-WhatIf`로만 확인한다. **전체 검사 통과(exit 0)**.
+
 ## 미실행 항목 (이번 범위에서 수행하지 않음)
 
 - 실제 로컬 환경 전환, 새 `stock-pro-study` DB 생성, 기존 서비스 중지, 실제 Google 로그인, 실제 pykrx
