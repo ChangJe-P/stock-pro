@@ -145,3 +145,18 @@ reviewed_at: 2026-11-30
 ### 최종 판정
 
 **T-011 완료·병합 가능.** 기존 P1 두 건과 P2 두 건이 해결됐고 새 P0·P1·P2는 확인되지 않았다. 오늘 DB 테스트를 재실행하지 못한 제한을 위에 명시하며, 서비스 코드가 이전 독립 통과 시점과 동일하다는 Git 증거를 근거로 승인한다. push·PR·병합은 이번 검증에서 수행하지 않았다.
+
+---
+
+## Docker 재검증 — 2026-12-03
+
+- Docker 엔진에는 연결됐지만 확인 당시 이 프로젝트의 `db`·`web` 컨테이너가 중지돼 있었다. 기존 DB 볼륨을 삭제하거나 초기화하지 않고 `docker compose up -d --build web`로 다시 기동했다.
+- `docker compose ps`: `db`는 `healthy`, `web`은 `Up`이며 호스트 포트 3000에 연결됐다.
+- `docker compose exec -T web python manage.py test trading`: **103개 실행, 모두 통과**. 출력의 `pykrx 조회 실패`는 기존 실패 경로 테스트에서 나왔고 전체 결과는 `OK`였다.
+- `docker compose exec -T web python manage.py check`: `System check identified no issues (0 silenced).`
+- `docker compose exec -T web python manage.py makemigrations --check --dry-run`: `No changes detected`.
+- 호스트의 `GET http://localhost:3000/health`: HTTP 200, `status: ok`, `database: connected`.
+- `git diff --check origin/dev...HEAD`: 오류 없음. 재검증 전 서비스·테스트 코드 변경은 없었고 작업 트리는 깨끗했다.
+- 반응형 화면, 실제 Google 재로그인, KRX/pykrx 실네트워크 수집은 이번 재검증에서 실행하지 않았다. 자동 테스트와 실 DB 연결 확인을 이들 수동·외부 검증으로 확대 해석하지 않는다.
+
+**판정 유지: T-011 완료·병합 가능.** 앞서 재실행하지 못했던 DB 기반 자동 검사를 이번에 독립 실행했다. 새 P0~P2 발견 사항은 없다. PR #13은 아직 병합하지 않았다.
