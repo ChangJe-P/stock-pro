@@ -28,6 +28,7 @@
 - T-005에서 단일 origin 구성으로 바뀌어 `CORS_ALLOWED_ORIGINS`는 제거했다. 화면과 JSON API는 같은 Django 서비스에서 제공된다.
 - 모든 설정값은 `jumong/settings.py`(설정 계층)에서만 환경변수로 읽는다. `DJANGO_SECRET_KEY`·DB 비밀번호·전체 연결 문자열은 코드·커밋·로그·오류 응답·문서에 넣지 않는다.
 - 포트·호스트·DB 자격 증명을 코드나 Compose 파일에 직접 적지 않는다.
+- **로컬 데이터 보존(T-012)**: 같은 `.env`를 재사용하면서 기존 검증 데이터와 깨끗한 학습 데이터를 별도 PostgreSQL 볼륨으로 분리·복귀하려면 [로컬 데이터 분리 가이드](LOCAL_DATA_ISOLATION.md)와 전환 도구 `scripts/Use-JumongData.ps1`를 사용한다. `docker compose down -v`는 named volume을 삭제하므로 데이터 보존 절차에 쓰지 않는다.
 
 ## 시장 데이터 변수 (T-002, pykrx)
 

@@ -43,15 +43,17 @@ docker compose up -d --build
 
 ## 종료
 
-```bash
-docker compose down
-```
-
-DB 데이터(영속 볼륨)까지 삭제하려면:
+컨테이너만 중지합니다(데이터·볼륨은 보존):
 
 ```bash
-docker compose down -v
+docker compose stop
 ```
+
+> ⚠️ **데이터 보존 주의**: `docker compose down -v`(또는 `--volumes`)는 `postgres-data` named
+> volume을 **삭제**해 기존 사용자·가상계좌·주문·현금 원장이 모두 사라집니다. 이 프로젝트의 데이터
+> 보존 절차에서는 사용하지 마세요. 로컬 학습 데이터를 깨끗한 별도 DB로 안전하게 분리·복귀하는 방법은
+> [로컬 데이터 분리 가이드](docs/LOCAL_DATA_ISOLATION.md)와 전환 도구
+> `scripts/Use-JumongData.ps1`를 참고하세요.
 
 ## 로그인과 접근 제어 (T-010)
 
