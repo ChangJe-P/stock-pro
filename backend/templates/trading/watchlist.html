@@ -50,7 +50,7 @@
                     {% elif e.summary.state == 'negative' %}▼ 하락 {{ e.summary.change|intcomma }}원 ({{ e.summary.change_pct|floatformat:2 }}%)
                     {% else %}보합 0원 (0.00%){% endif %}
                   </span>
-                  <span class="help">전일({{ e.summary.prev_trade_date|date:"Y-m-d" }}) 종가 대비</span>
+                  <span class="help">직전 저장 거래일({{ e.summary.prev_trade_date|date:"Y-m-d" }}) 종가 대비</span>
                 {% else %}
                   <span class="empty-cell">계산 불가 — 저장 거래일 1개</span>
                 {% endif %}

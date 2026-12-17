@@ -248,6 +248,32 @@ class WatchlistViewTests(TestCase):
         self.assertEqual(dates, [date(2024, 1, 2), date(2024, 1, 3)])
         self.assertNotIn(date(2024, 1, 4), dates)  # 연결 없는 seed 행 제외
 
+    def test_watchlist_wording_uses_stored_trading_day(self):
+        # 저장 거래일 간격이 커도 '전일'이 아니라 '직전 저장 거래일'로 표기한다(P1).
+        rid = _run("000660", date(2024, 1, 2), date(2024, 1, 31))
+        _price("000660", date(2024, 1, 2), rid, c=1000)
+        _price("000660", date(2024, 1, 30), rid, c=1100)  # 28일 간격
+        self.client.force_login(self.a)
+        watchlist.add_to_watchlist(self.a, "000660")
+        res = self.client.get("/watchlist")
+        self.assertContains(res, "직전 저장 거래일")
+        self.assertNotContains(res, "전일")
+
+    def test_stock_detail_wording_uses_stored_trading_day(self):
+        rid = _run("000660", date(2024, 1, 2), date(2024, 1, 31))
+        _price("000660", date(2024, 1, 2), rid, c=1000)
+        _price("000660", date(2024, 1, 30), rid, c=1100)
+        self.client.force_login(self.a)
+        res = self.client.get("/stocks/000660")
+        self.assertContains(res, "직전 저장 거래일")
+        self.assertNotContains(res, "전일")
+
+    def test_stylesheet_url_is_cache_busted(self):
+        # CSS 변경 시 기존 브라우저가 새 파일을 받도록 정적 URL에 버전을 붙인다(P1).
+        self.client.force_login(self.a)
+        res = self.client.get("/watchlist")
+        self.assertContains(res, "dashboard.css?v=")
+
     def test_get_no_write_no_external(self):
         self.client.force_login(self.a)
         price_before = DailyPrice.objects.count()

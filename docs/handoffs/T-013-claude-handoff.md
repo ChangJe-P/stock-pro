@@ -77,6 +77,43 @@ git add -A && git diff --cached --check
 - 마이그레이션 `0003`은 web 기동 시 학습 DB에 자동 적용되어 빈 `watchlist_entries` 테이블이 생성됨(기존 데이터 무변경).
 - 비밀값·전체 연결 문자열 미기록.
 
+## Codex 리뷰 P1 수정 (reviewed_head 3c2282f → 수정)
+
+`docs/reviews/T-013-codex-review.md`의 P1 두 건을 수정했다.
+
+### P1-1 — 기존 브라우저에서 차트 CSS 미갱신(색상·심지 사라짐)
+
+- 원인: HTML이 고정된 정적 URL(`dashboard.css`)을 참조해, 이전 CSS를 캐시한 브라우저가 `.cnd-*` 규칙이 없는 구버전을 계속 사용 → 캔들 fill 검정, 심지 stroke none.
+- 수정: 정적 URL에 파일 mtime 버전을 붙이는 템플릿 태그 추가(새 패키지·CDN 없음, Django 내장+stdlib).
+  - 신규 `backend/trading/templatetags/static_version.py`(`static_v`), `backend/trading/templatetags/__init__.py`.
+  - `backend/templates/trading/base.html`: `{% load static_version %}`, stylesheet를 `{% static_v 'trading/dashboard.css' %}`로 변경. CSS가 바뀌면(재빌드 시 mtime 변경) `?v=` 값이 달라져 기존 브라우저가 새 파일을 받는다.
+- 검증(이전 CSS를 캐시한 **동일 브라우저 세션**에서): stylesheet가 `dashboard.css?v=1797472868`로 바뀌고, 캔들 computed `fill`이 `rgb(195,20,27)`(상승 빨강)·`rgb(20,87,180)`(하락 파랑), 심지 stroke `rgb(195,20,27)`, 거래량 fill `rgb(195,20,27)`로 적용됨을 `getComputedStyle`로 확인(검정 아님).
+
+### P1-2 — `전일`이 실제 비교 기준(`직전 저장 거래일`)과 다름
+
+- 수정: `backend/templates/trading/watchlist.html`의 `전일(날짜) 종가 대비` → `직전 저장 거래일(날짜) 종가 대비`. (종목 상세는 기존부터 `직전 저장 거래일` 사용, 템플릿 전체에 `전일` 문구 없음을 확인.)
+
+### 추가 회귀 테스트(`backend/trading/test_watchlist.py`)
+
+- `test_watchlist_wording_uses_stored_trading_day` / `test_stock_detail_wording_uses_stored_trading_day`: 저장 거래일 28일 간격에도 `직전 저장 거래일`을 표기하고 `전일`을 표기하지 않음.
+- `test_stylesheet_url_is_cache_busted`: 렌더링된 페이지의 stylesheet URL에 `dashboard.css?v=` 포함.
+
+### P1 수정 후 재검증 명령·결과
+
+```
+docker compose -p stock-pro-study up -d --build web                               # 정상(templatetag·CSS 반영 재빌드)
+docker compose -p stock-pro-study exec -T web python manage.py test trading       # Ran 134 tests ... OK (신규 3건 포함)
+docker compose -p stock-pro-study exec -T web python manage.py check              # no issues (0 silenced)
+docker compose -p stock-pro-study exec -T web python manage.py makemigrations --check --dry-run  # No changes detected
+git diff --cached --check                                                         # 공백 문제 없음(종료 0)
+```
+
+- 학습 DB 무변경 재확인: 수정·검증 후 `daily_prices=4, runs=1, accounts=1, orders=1, watchlist=0`. P1-1 브라우저 확인에 쓴 임시 미리보기 사용자·세션은 삭제했고 가격·계좌·주문·원장은 생성·변경하지 않음.
+- 미검증: P1-2 문구의 다중 폭(1440/1024/768/375) 브라우저 재확인은 하지 않음(템플릿 문자열 변경이라 자동 테스트로 검증). P1-1은 데스크톱 폭에서 computed style로 확인.
+
 ## 커밋
 
-(아래 커밋 해시는 커밋 후 Codex에 전달.)
+- `4b4aaf2` feat(watchlist): 관심 종목 모델·migration과 일봉 검증·차트 서비스
+- `0231ee4` feat(watchlist): 관심 종목·종목 상세 화면과 공통 연결
+- `3c2282f` test(watchlist): T-013 테스트와 인수인계
+- (P1 수정 커밋 해시는 아래 커밋 직후 Codex에 전달.)
