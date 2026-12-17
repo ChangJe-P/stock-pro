@@ -86,6 +86,23 @@ class CashLedgerEntry(models.Model):
         ]
 
 
+class WatchlistEntry(models.Model):
+    # T-013: 로그인 사용자별 관심 종목. 종목 코드는 숫자 6자리(서비스에서 검증).
+    # 사용자·종목 쌍은 DB 유일 제약으로 중복을 막는다. 가상 계좌·주문·원장과 독립적이다.
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, db_column="owner_id",
+        related_name="watchlist_entries",
+    )
+    ticker = models.TextField()
+    created_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "watchlist_entries"
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "ticker"], name="watchlist_entries_owner_ticker_key"),
+        ]
+
+
 class VirtualBuyOrder(models.Model):
     account = models.ForeignKey(
         VirtualAccount, on_delete=models.DO_NOTHING, db_column="account_id", related_name="buy_orders"
