@@ -116,4 +116,4 @@ git diff --cached --check                                                       
 - `4b4aaf2` feat(watchlist): 관심 종목 모델·migration과 일봉 검증·차트 서비스
 - `0231ee4` feat(watchlist): 관심 종목·종목 상세 화면과 공통 연결
 - `3c2282f` test(watchlist): T-013 테스트와 인수인계
-- (P1 수정 커밋 해시는 아래 커밋 직후 Codex에 전달.)
+- `f0f3c4f` fix(watchlist): T-013 리뷰 P1 — 차트 CSS 캐시 무효화와 비교 기준 문구
