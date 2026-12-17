@@ -120,7 +120,7 @@
             <tbody>
               {% for h in portfolio.holdings %}
               <tr>
-                <td data-label="종목">{{ h.ticker }}</td>
+                <td data-label="종목"><a href="{% url 'stock_detail' h.ticker %}">{{ h.ticker }}</a></td>
                 <td data-label="보유 수량 (주)" class="num">{{ h.quantity }}</td>
                 <td data-label="매수 원가 (KRW)" class="num">{{ h.cost_krw }}</td>
                 {% if h.valuation_available %}
@@ -167,7 +167,7 @@
               {% for o in recent_orders %}
               <tr>
                 <td data-label="주문">{{ o.id }}</td>
-                <td data-label="종목">{{ o.ticker }}</td>
+                <td data-label="종목"><a href="{% url 'stock_detail' o.ticker %}">{{ o.ticker }}</a></td>
                 <td data-label="수량 (주)" class="num">{{ o.quantity }}</td>
                 <td data-label="결정 거래일">{{ o.decision_trade_date|date:"Y-m-d" }}</td>
                 <td data-label="상태">{{ o.status }}</td>

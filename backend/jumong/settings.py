@@ -27,6 +27,8 @@ INSTALLED_APPS = [
     "django.contrib.sites",
     # 개발 Compose에서 app static CSS를 제공하기 위한 Django 내장 앱(새 패키지 아님).
     "django.contrib.staticfiles",
+    # 금액·거래량 천단위 구분(intcomma). Django 내장 앱이며 새 패키지가 아니다(T-013).
+    "django.contrib.humanize",
     # Google OAuth(django-allauth). 직접 토큰 교환을 구현하지 않는다.
     "allauth",
     "allauth.account",

@@ -17,6 +17,11 @@ urlpatterns = [
     path("orders", views.orders_history, name="orders_history"),
     path("orders/<int:order_id>/execute", views.trade_order_execute, name="trade_order_execute"),
     path("account", views.account_view, name="account_view"),
+    # 관심 종목·종목 상세(T-013, HTML)
+    path("watchlist", views.watchlist_view, name="watchlist"),
+    path("watchlist/add", views.watchlist_add, name="watchlist_add"),
+    path("watchlist/<int:entry_id>/remove", views.watchlist_remove, name="watchlist_remove"),
+    path("stocks/<str:ticker>", views.stock_detail, name="stock_detail"),
     # 시작·데이터 준비 화면(T-007, HTML)
     path("setup", views.setup, name="setup"),
     path("setup/account/initialize", views.setup_account_initialize, name="setup_account_initialize"),

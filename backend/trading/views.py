@@ -22,7 +22,7 @@ from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_http_methods
 
-from . import accounts, market_data, orders, ownership, portfolio
+from . import accounts, chart, market_data, orders, ownership, portfolio, watchlist
 from .accounts import DISCLAIMER
 from .config import VirtualPolicyError, load_virtual_policy, market_data_configured
 from .errors import ApiError
@@ -518,3 +518,73 @@ def account_view(request):
             account.ledger_entries.order_by("-created_at", "-id")[:20]
         )
     return render(request, "trading/account.html", ctx)
+
+
+# --- 관심 종목 /watchlist(로그인 사용자 범위) --------------------------------
+
+@login_required(login_url="/login/")
+@require_http_methods(["GET"])
+def watchlist_view(request):
+    """현재 사용자의 관심 종목만 최근 추가 순으로 표시한다(외부 수집·쓰기 없음)."""
+    ctx = {
+        "disclaimer": DISCLAIMER, "active_nav": "watchlist",
+        "user_email": request.user.email,
+        "entries": watchlist.list_watchlist(request.user),
+        "add_error": None, "max_entries": watchlist.MAX_ENTRIES,
+    }
+    return render(request, "trading/watchlist.html", ctx)
+
+
+@login_required(login_url="/login/")
+@require_http_methods(["POST"])
+def watchlist_add(request):
+    """CSRF 보호 POST로 숫자 6자리 종목을 추가한다. 성공 시 303으로 목록 이동."""
+    try:
+        watchlist.add_to_watchlist(request.user, request.POST.get("ticker", ""))
+    except ApiError as exc:
+        ctx = {
+            "disclaimer": DISCLAIMER, "active_nav": "watchlist",
+            "user_email": request.user.email,
+            "entries": watchlist.list_watchlist(request.user),
+            "add_error": exc.detail, "max_entries": watchlist.MAX_ENTRIES,
+        }
+        return render(request, "trading/watchlist.html", ctx, status=exc.status_code)
+    response = HttpResponseRedirect(reverse("watchlist"))
+    response.status_code = 303
+    return response
+
+
+@login_required(login_url="/login/")
+@require_http_methods(["POST"])
+def watchlist_remove(request, entry_id: int):
+    """소유자만 삭제한다. 타인·없는 ID는 존재를 밝히지 않고 404."""
+    try:
+        watchlist.remove_from_watchlist(request.user, entry_id)
+    except ApiError:
+        raise Http404()
+    response = HttpResponseRedirect(reverse("watchlist"))
+    response.status_code = 303
+    return response
+
+
+# --- 종목 상세·일봉 차트 /stocks/<ticker>(로그인 공용, 읽기 전용) ------------
+
+@login_required(login_url="/login/")
+@require_http_methods(["GET"])
+def stock_detail(request, ticker: str):
+    """저장된 비조정 일봉만 서버 렌더링 SVG·표로 보여 준다. GET은 DB 쓰기·pykrx 호출을 하지 않는다."""
+    if not _TICKER.match(ticker):
+        raise Http404()
+    rows = chart.verified_rows(ticker)
+    in_watchlist = watchlist.WatchlistEntry.objects.filter(
+        owner=request.user, ticker=ticker
+    ).first()
+    ctx = {
+        "disclaimer": DISCLAIMER, "active_nav": "watchlist",
+        "user_email": request.user.email, "ticker": ticker,
+        "rows": rows, "chart": chart.build_chart(rows),
+        "summary": chart.latest_change(rows),
+        "data_source": chart.DATA_SOURCE, "max_rows": chart.MAX_ROWS,
+        "watchlist_entry_id": in_watchlist.id if in_watchlist else None,
+    }
+    return render(request, "trading/stock_detail.html", ctx)

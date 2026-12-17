@@ -14,6 +14,7 @@
       <p class="disclaimer">{{ disclaimer }}{% block disclaimer_extra %}{% endblock %}</p>
       <nav class="site-nav" aria-label="주요 화면">
         <a href="{% url 'dashboard' %}"{% if active_nav == 'dashboard' %} aria-current="page"{% endif %}>대시보드</a>
+        <a href="{% url 'watchlist' %}"{% if active_nav == 'watchlist' %} aria-current="page"{% endif %}>관심 종목</a>
         <a href="{% url 'trade' %}"{% if active_nav == 'trade' %} aria-current="page"{% endif %}>가상 매수</a>
         <a href="{% url 'orders_history' %}"{% if active_nav == 'orders' %} aria-current="page"{% endif %}>주문·거래 내역</a>
         <a href="{% url 'setup' %}"{% if active_nav == 'setup' %} aria-current="page"{% endif %}>데이터 준비</a>
