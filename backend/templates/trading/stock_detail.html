@@ -1,0 +1,111 @@
+{% extends "trading/base.html" %}
+{% load humanize %}
+
+{% block title %}주몽 — 종목 {{ ticker }} 일봉{% endblock %}
+{% block tagline %} · 종목 {{ ticker }}{% endblock %}
+{% block disclaimer_extra %} 저장된 비조정 일봉만 읽습니다. 실시간·장중 시세가 아니며 가격 조회는 외부 수집·가상 주문을 시작하지 않습니다.{% endblock %}
+
+{% block content %}
+  <section class="stock-detail">
+    <div class="stock-head">
+      <h2>종목 {{ ticker }} — 저장 일봉</h2>
+      {% if watchlist_entry_id %}
+        <form method="post" action="{% url 'watchlist_remove' watchlist_entry_id %}" class="inline-form">
+          {% csrf_token %}
+          <button type="submit">관심 종목에서 제거</button>
+        </form>
+      {% else %}
+        <form method="post" action="{% url 'watchlist_add' %}" class="inline-form">
+          {% csrf_token %}
+          <input type="hidden" name="ticker" value="{{ ticker }}">
+          <button type="submit">관심 종목에 추가</button>
+        </form>
+      {% endif %}
+    </div>
+
+    {% if summary %}
+      <p class="basis">
+        마지막 저장 거래일 <strong>{{ summary.trade_date|date:"Y-m-d" }}</strong> 기준 ·
+        종가 <strong>{{ summary.close_price|intcomma }}</strong>원 ·
+        {% if summary.computable %}
+          <span class="state-{{ summary.state }}">
+            {% if summary.state == 'positive' %}▲ 상승 +{{ summary.change|intcomma }}원 (+{{ summary.change_pct|floatformat:2 }}%)
+            {% elif summary.state == 'negative' %}▼ 하락 {{ summary.change|intcomma }}원 ({{ summary.change_pct|floatformat:2 }}%)
+            {% else %}보합 0원 (0.00%){% endif %}
+          </span>
+          <span class="help">직전 저장 거래일({{ summary.prev_trade_date|date:"Y-m-d" }}) 종가 대비</span>
+        {% else %}
+          <span class="empty-cell">변화율 계산 불가 — 저장 거래일 1개</span>
+        {% endif %}
+      </p>
+      <p class="help">출처 {{ data_source }}(비조정) · 금액 KRW 정수 · 거래량 주 · 수집 시각 {{ summary.collected_at|date:"Y-m-d H:i" }} UTC · 최대 {{ max_rows }}개 저장 거래일. 저장 순서대로 표시하며 없는 거래일을 만들어 넣지 않습니다.</p>
+    {% endif %}
+
+    {% if chart %}
+      <figure class="chart-figure">
+        <svg class="price-chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}"
+             role="img" aria-labelledby="chart-title chart-desc" preserveAspectRatio="xMidYMid meet">
+          <title id="chart-title">종목 {{ ticker }} 저장 일봉 캔들·거래량 차트</title>
+          <desc id="chart-desc">{{ chart.first_date|date:"Y-m-d" }}부터 {{ chart.last_date|date:"Y-m-d" }}까지 저장된 거래일의 시가·고가·저가·종가 캔들과 거래량 막대입니다. 상승은 빨강, 하락은 파랑, 보합은 중립 색이며 같은 값은 아래 표에서도 읽을 수 있습니다.</desc>
+
+          {% for t in chart.y_ticks %}
+            <line class="grid" x1="{{ chart.plot_left }}" y1="{{ t.y }}" x2="{{ chart.plot_right }}" y2="{{ t.y }}"></line>
+            <text class="axis-label" x="4" y="{{ t.y }}" dy="4">{{ t.label }}</text>
+          {% endfor %}
+
+          {% for c in chart.candles %}
+            <line class="wick cnd-{{ c.state }}" x1="{{ c.cx }}" y1="{{ c.high_y }}" x2="{{ c.cx }}" y2="{{ c.low_y }}"></line>
+            <rect class="candle cnd-{{ c.state }}" x="{{ c.body_x }}" y="{{ c.body_y }}" width="{{ c.body_w }}" height="{{ c.body_h }}">
+              <title>{{ c.trade_date|date:"Y-m-d" }} 시{{ c.open_price|intcomma }} 고{{ c.high_price|intcomma }} 저{{ c.low_price|intcomma }} 종{{ c.close_price|intcomma }}</title>
+            </rect>
+          {% endfor %}
+
+          <line class="axis" x1="{{ chart.plot_left }}" y1="{{ chart.vol_bottom }}" x2="{{ chart.plot_right }}" y2="{{ chart.vol_bottom }}"></line>
+          {% for v in chart.volumes %}
+            <rect class="vol cnd-{{ v.state }}" x="{{ v.x }}" y="{{ v.y }}" width="{{ v.w }}" height="{{ v.h }}">
+              <title>거래량 {{ v.volume|intcomma }}주</title>
+            </rect>
+          {% endfor %}
+        </svg>
+        <figcaption class="help">가격 축 {{ chart.pmin|intcomma }}~{{ chart.pmax|intcomma }}원 · 거래량 최대 {{ chart.vmax|intcomma }}주. x축은 저장된 거래일 순서입니다(달력 간격 아님).</figcaption>
+      </figure>
+    {% else %}
+      <div class="notice info">
+        <p class="headline">검증 가능한 저장 일봉 없음</p>
+        <p>이 종목에는 승인된 수집 기록에 연결된 비조정 저장 일봉이 없습니다. <a href="{% url 'setup' %}">데이터 준비</a>에서 운영자가 먼저 수집해야 합니다.</p>
+      </div>
+    {% endif %}
+
+    {% if rows %}
+      <table class="stack ohlcv-table">
+        <caption>저장된 실제 일봉 OHLCV (거래일 오름차순). 금액은 KRW, 거래량은 주. 저장 데이터이며 실시간이 아닙니다.</caption>
+        <thead>
+          <tr>
+            <th scope="col">거래일</th>
+            <th scope="col" class="num">시가</th>
+            <th scope="col" class="num">고가</th>
+            <th scope="col" class="num">저가</th>
+            <th scope="col" class="num">종가</th>
+            <th scope="col" class="num">거래량</th>
+            <th scope="col">출처</th>
+            <th scope="col">수집 시각 (UTC)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td data-label="거래일">{{ r.trade_date|date:"Y-m-d" }}</td>
+            <td data-label="시가" class="num">{{ r.open_price|intcomma }}</td>
+            <td data-label="고가" class="num">{{ r.high_price|intcomma }}</td>
+            <td data-label="저가" class="num">{{ r.low_price|intcomma }}</td>
+            <td data-label="종가" class="num">{{ r.close_price|intcomma }}</td>
+            <td data-label="거래량" class="num">{{ r.volume|intcomma }}</td>
+            <td data-label="출처">{{ r.data_source }}</td>
+            <td data-label="수집 시각 (UTC)">{{ r.collected_at|date:"Y-m-d H:i" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  </section>
+{% endblock %}

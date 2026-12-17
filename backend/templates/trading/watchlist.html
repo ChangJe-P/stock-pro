@@ -1,0 +1,80 @@
+{% extends "trading/base.html" %}
+{% load humanize %}
+
+{% block title %}주몽 — 관심 종목{% endblock %}
+{% block tagline %} · 관심 종목{% endblock %}
+{% block disclaimer_extra %} 내 관심 종목만 표시합니다. 저장된 비조정 일봉 기준이며 실시간 시세가 아닙니다. 관심 종목 추가·삭제는 가상 주문·현금에 영향을 주지 않습니다.{% endblock %}
+
+{% block content %}
+  <section class="watchlist">
+    <h2>관심 종목</h2>
+
+    {% if add_error %}
+      <p class="notice warn" role="alert">{{ add_error }}</p>
+    {% endif %}
+
+    <form method="post" action="{% url 'watchlist_add' %}" class="watchlist-add inline-form">
+      {% csrf_token %}
+      <label for="wl-ticker">종목 코드(숫자 6자리)</label>
+      <input id="wl-ticker" name="ticker" inputmode="numeric" pattern="\d{6}" maxlength="6"
+             placeholder="예: 005930" required>
+      <button type="submit">관심 종목에 추가</button>
+    </form>
+    <p class="help">승인된 수집 기록에 연결된 저장 일봉이 있는 종목만 추가됩니다(최대 {{ max_entries }}개). 저장 데이터가 없으면 <a href="{% url 'setup' %}">데이터 준비</a>에서 운영자가 먼저 수집해야 합니다. 신뢰할 수 있는 종목명 데이터가 아직 없어 코드로 표시합니다.</p>
+
+    {% if entries %}
+      <table class="stack watchlist-table">
+        <caption>내 관심 종목 (최근 추가순). 금액은 KRW, 변화율은 직전 저장 거래일 대비입니다. 실시간이 아닙니다.</caption>
+        <thead>
+          <tr>
+            <th scope="col">종목</th>
+            <th scope="col">마지막 저장 거래일</th>
+            <th scope="col" class="num">종가 (KRW)</th>
+            <th scope="col">직전 저장 거래일 대비</th>
+            <th scope="col">출처</th>
+            <th scope="col">수집 시각 (UTC)</th>
+            <th scope="col">관리</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in entries %}
+          <tr>
+            <td data-label="종목"><a href="{% url 'stock_detail' e.ticker %}">{{ e.ticker }}</a></td>
+            {% if e.summary.trade_date %}
+              <td data-label="마지막 저장 거래일">{{ e.summary.trade_date|date:"Y-m-d" }}</td>
+              <td data-label="종가 (KRW)" class="num">{{ e.summary.close_price|intcomma }}</td>
+              <td data-label="직전 저장 거래일 대비">
+                {% if e.summary.computable %}
+                  <span class="state-{{ e.summary.state }}">
+                    {% if e.summary.state == 'positive' %}▲ 상승 +{{ e.summary.change|intcomma }}원 (+{{ e.summary.change_pct|floatformat:2 }}%)
+                    {% elif e.summary.state == 'negative' %}▼ 하락 {{ e.summary.change|intcomma }}원 ({{ e.summary.change_pct|floatformat:2 }}%)
+                    {% else %}보합 0원 (0.00%){% endif %}
+                  </span>
+                  <span class="help">직전 저장 거래일({{ e.summary.prev_trade_date|date:"Y-m-d" }}) 종가 대비</span>
+                {% else %}
+                  <span class="empty-cell">계산 불가 — 저장 거래일 1개</span>
+                {% endif %}
+              </td>
+              <td data-label="출처">{{ e.summary.data_source }}</td>
+              <td data-label="수집 시각 (UTC)">{{ e.summary.collected_at|date:"Y-m-d H:i" }}</td>
+            {% else %}
+              <td data-label="마지막 저장 거래일" colspan="5"><span class="empty-cell">검증 가능한 저장 일봉 없음</span></td>
+            {% endif %}
+            <td data-label="관리">
+              <form method="post" action="{% url 'watchlist_remove' e.entry_id %}" class="inline-form">
+                {% csrf_token %}
+                <button type="submit">제거</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="notice info">
+        <p class="headline">아직 관심 종목이 없습니다.</p>
+        <p>위에서 저장 일봉이 있는 숫자 6자리 종목 코드를 추가하세요.</p>
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}
